@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YT Analyzer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0a0f; --surface: #12121a; --surface2: #16161f;
+    --border: #1e1e2e; --border2: #2a2a3e;
+    --accent: #e8ff47; --accent2: #47ffe8; --accent3: #ff6b6b;
+    --text: #e8e8f0; --muted: #555570; --muted2: #3a3a52;
+  }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; padding: 24px 16px; gap: 14px;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    align-self: flex-start; width: 100%; max-width: 1100px;
+  }
+  .logo {
+    font-family: 'Space Mono', monospace; font-size: 11px;
+    letter-spacing: 0.2em; color: var(--accent);
+    text-transform: uppercase; border: 1px solid var(--accent); padding: 4px 10px;
+  }
+  .subtitle { font-size: 12px; color: var(--muted); font-family: 'Space Mono', monospace; }
+  .version { font-size: 10px; color: var(--muted2); font-family: 'Space Mono', monospace; margin-left: auto; }
+
+  .input-row { display: flex; gap: 8px; width: 100%; max-width: 1100px; }
+  .url-input {
+    flex: 1; background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); font-family: 'Space Mono', monospace; font-size: 13px;
+    padding: 10px 14px; outline: none; transition: border-color 0.2s;
+  }
+  .url-input:focus { border-color: var(--accent); }
+  .url-input::placeholder { color: var(--muted); }
+  .load-btn {
+    background: var(--accent); color: #0a0a0f; border: none;
+    font-family: 'Space Mono', monospace; font-size: 12px; font-weight: 700;
+    padding: 10px 20px; cursor: pointer; text-transform: uppercase;
+    letter-spacing: 0.1em; transition: opacity 0.2s; white-space: nowrap;
+  }
+  .load-btn:hover { opacity: 0.85; }
+
+  .main {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    grid-template-rows: auto auto;
+    gap: 14px; width: 100%; max-width: 1400px;
+  }
+  .input-row { max-width: 1400px; }
+  header { max-width: 1400px; }
+  .status-bar { max-width: 1400px; }
+
+  /* Player - 좌측 상단 큰 영역 */
+  .player-wrap {
+    position: relative; background: #000;
+    aspect-ratio: 16/9; overflow: hidden; border: 1px solid var(--border);
+    grid-column: 1; grid-row: 1;
+    min-height: 400px;
+  }
+  .player-wrap iframe { width: 100%; height: 100%; border: none; display: block; }
+  .player-placeholder {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; color: var(--muted);
+  }
+  .player-placeholder .icon { font-size: 40px; opacity: 0.3; }
+  .player-placeholder p { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 0.1em; }
+
+  .panel { display: flex; flex-direction: column; gap: 12px; }
+  .box {
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .section-label {
+    font-family: 'Space Mono', monospace; font-size: 10px;
+    letter-spacing: 0.2em; color: var(--accent2);
+    text-transform: uppercase; margin-bottom: 2px;
+  }
+
+  .segments-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+
+  /* 구간 탭 */
+  .seg-tabs {
+    display: grid; grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--border);
+  }
+  .seg-tab {
+    background: transparent; border: none; border-bottom: 2px solid transparent;
+    color: var(--muted); font-family: 'Space Mono', monospace; font-size: 10px;
+    padding: 8px 6px; cursor: pointer; transition: all 0.15s;
+    letter-spacing: 0.05em; white-space: nowrap;
+  }
+  .seg-tab:hover { color: var(--text); }
+  .seg-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .seg-tab-count {
+    display: inline-block; margin-left: 4px;
+    background: var(--border2); color: var(--muted);
+    font-size: 9px; padding: 1px 5px; border-radius: 2px;
+  }
+  .seg-tab.active .seg-tab-count { background: var(--accent); color: #0a0a0f; }
+  .seg-btn {
+    background: transparent; border: 1px solid var(--border);
+    color: var(--text); font-family: 'Space Mono', monospace;
+    font-size: 11px; padding: 6px 4px; cursor: pointer;
+    transition: all 0.15s; text-align: center;
+  }
+  .seg-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .seg-btn.active { background: var(--accent); color: #0a0a0f; border-color: var(--accent); }
+
+  .custom-seek { display: flex; gap: 6px; align-items: center; }
+  .time-input {
+    flex: 1; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); font-family: 'Space Mono', monospace;
+    font-size: 12px; padding: 6px 10px; outline: none;
+  }
+  .time-input:focus { border-color: var(--accent2); }
+
+  .mini-btn {
+    border: none; font-family: 'Space Mono', monospace;
+    font-size: 11px; font-weight: 700; padding: 6px 12px;
+    cursor: pointer; transition: all 0.2s; white-space: nowrap;
+  }
+  .mini-btn:hover { opacity: 0.85; }
+  .mini-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .mini-btn.cyan  { background: var(--accent2); color: #0a0a0f; }
+  .mini-btn.yellow { background: var(--accent); color: #0a0a0f; }
+
+  .info-row { display: flex; justify-content: space-between; align-items: center; }
+  .info-key { color: var(--muted); font-family: 'Space Mono', monospace; font-size: 10px; }
+  .info-val { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent); }
+
+  .log-box {
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 10px 12px; font-family: 'Space Mono', monospace; font-size: 10px;
+    color: var(--muted); line-height: 1.7; max-height: 110px; overflow-y: auto;
+  }
+  .log-box .le { color: var(--text); }
+  .log-box .le .hl  { color: var(--accent2); }
+  .log-box .le .warn { color: var(--accent3); }
+  .log-box .le .ok   { color: #6aff6a; }
+
+  /* ── AUDIO PANEL - 하단 전체 가로 ── */
+  .audio-panel {
+    grid-column: 1 / -1; grid-row: 2;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 14px;
+  }
+  .audio-left { display: flex; flex-direction: column; gap: 10px; }
+  .audio-right { display: flex; flex-direction: column; gap: 10px; }
+
+  /* Progress */
+  .progress-wrap {
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 10px 14px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .progress-bar-bg { height: 3px; background: var(--border2); overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: var(--accent2); width: 0%; transition: width 0.3s; }
+  .progress-text {
+    font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted);
+    display: flex; justify-content: space-between;
+  }
+
+  /* Summary */
+  .summary-box {
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .sum-row { display: flex; align-items: center; gap: 8px; }
+  .sum-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .sum-label { color: var(--muted); font-family: 'Space Mono', monospace; font-size: 10px; flex: 1; }
+  .sum-val { font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700; }
+  .sum-val.yes     { color: #6aff6a; }
+  .sum-val.no      { color: var(--accent3); }
+  .sum-val.partial { color: var(--accent); }
+
+  /* Result table */
+  .result-table {
+    background: var(--surface); border: 1px solid var(--border);
+    font-family: 'Space Mono', monospace; font-size: 10px; overflow: hidden;
+    flex: 1;
+  }
+  .rt-header {
+    display: grid; grid-template-columns: 60px 52px 1fr 60px;
+    background: var(--border2); padding: 5px 10px; position: sticky; top: 0;
+    color: var(--muted); letter-spacing: 0.1em; font-size: 9px; text-transform: uppercase;
+  }
+  .rt-row {
+    display: grid; grid-template-columns: 60px 52px 1fr 60px;
+    padding: 5px 10px; border-bottom: 1px solid var(--border2); align-items: center;
+  }
+  .rt-row:last-child { border-bottom: none; }
+  .rt-row:hover { background: var(--surface2); }
+  .rt-label { color: var(--muted); font-size: 9px; }
+  .rt-time  { color: var(--accent2); font-size: 10px; }
+  .rt-tags  { display: flex; flex-wrap: wrap; gap: 3px; }
+  .seek-row-btn {
+    background: transparent; border: 1px solid var(--border2);
+    color: var(--muted); font-family: 'Space Mono', monospace;
+    font-size: 9px; padding: 2px 6px; cursor: pointer;
+    transition: all 0.15s; white-space: nowrap;
+  }
+  .seek-row-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+  .tag {
+    font-size: 9px; padding: 1px 5px;
+    font-family: 'Space Mono', monospace; font-weight: 700; letter-spacing: 0.04em; border: 1px solid;
+  }
+  .tag.silent  { background:#141414; color:var(--muted);  border-color:var(--border2); }
+  .tag.music   { background:#131828; color:#7a9aff;       border-color:#1e2a4a; }
+  .tag.voice   { background:#1e1228; color:#e87aff;       border-color:#3a1e4a; }
+  .tag.sfx     { background:#221610; color:#ffaa55;       border-color:#442810; }
+  .tag.other   { background:#101e1e; color:#55eeff;       border-color:#104040; }
+
+  /* Status bar */
+  .status-bar {
+    width: 100%; max-width: 1100px; background: var(--surface);
+    border: 1px solid var(--border); padding: 7px 14px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted);
+  }
+  .sdot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--muted);
+    display: inline-block; margin-right: 6px; transition: all 0.3s;
+  }
+  .sdot.active  { background: var(--accent);  box-shadow: 0 0 6px var(--accent); }
+  .sdot.running { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">YT Analyzer</div>
+  <div class="subtitle">// video + audio analysis</div>
+  <div class="version">v18.0</div>
+</header>
+
+<div class="input-row">
+  <input class="url-input" id="urlInput" type="text" placeholder="https://www.youtube.com/watch?v=..." />
+  <button class="load-btn" onclick="loadVideo()">LOAD</button>
+</div>
+
+<div class="main">
+
+  <!-- COL 1 : Player (크게) -->
+  <div class="player-wrap" id="playerWrap">
+    <div class="player-placeholder" id="placeholder">
+      <div class="icon">▶</div>
+      <p>URL을 입력하고 LOAD를 눌러주세요</p>
+    </div>
+  </div>
+
+  <!-- COL 2 : Seek + Info + Log -->
+  <div class="panel">
+    <div class="box" style="padding:0; overflow:hidden;">
+      <!-- 탭 헤더 -->
+      <div class="seg-tabs">
+        <button class="seg-tab active" id="tabVisual" onclick="switchSegTab('visual')">
+          🎬 영상 구간 <span class="seg-tab-count" id="visualCount">—</span>
+        </button>
+        <button class="seg-tab" id="tabAudio" onclick="switchSegTab('audio')">
+          🔊 오디오 구간 <span class="seg-tab-count" id="audioCount">—</span>
+        </button>
+      </div>
+      <!-- 영상 구간 패널 -->
+      <div class="seg-panel" id="panelVisual" style="padding:12px;">
+        <div class="segments-grid" id="segGridVisual"></div>
+      </div>
+      <!-- 오디오 구간 패널 -->
+      <div class="seg-panel" id="panelAudio" style="padding:12px; display:none;">
+        <div class="segments-grid" id="segGridAudio"></div>
+      </div>
+      <!-- 커스텀 이동 (공통) -->
+      <div class="custom-seek" style="padding:0 12px 12px;">
+        <input class="time-input" id="customTime" type="number" placeholder="초 입력" min="0" />
+        <button class="mini-btn cyan" onclick="seekCustom()">GO</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="section-label">영상 정보</div>
+      <div class="info-row"><span class="info-key">VIDEO ID</span>  <span class="info-val" id="infoId">—</span></div>
+      <div class="info-row"><span class="info-key">DURATION</span>  <span class="info-val" id="infoDuration">—</span></div>
+      <div class="info-row"><span class="info-key">BUDGET</span>    <span class="info-val" id="infoBudget">—</span></div>
+      <div class="info-row"><span class="info-key">SEGMENTS</span>  <span class="info-val" id="infoSegs">—</span></div>
+    </div>
+
+    <div class="log-box" id="logBox"><div style="color:var(--muted)">// 로그 대기 중...</div></div>
+  </div>
+
+  <!-- ROW 2 : Audio Analysis (하단 전체) -->
+  <div class="audio-panel">
+
+    <!-- 좌: 요약 -->
+    <div class="audio-left">
+
+      <!-- Progress -->
+      <div class="progress-wrap" id="progressWrap" style="display:none">
+        <div class="progress-text">
+          <span id="progLabel">준비 중...</span>
+          <span id="progCount">0 / 0</span>
+        </div>
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="progFill"></div></div>
+      </div>
+
+      <!-- Summary -->
+      <div class="summary-box" id="summaryBox" style="display:none">
+        <div class="section-label" style="margin-bottom:2px">분석 요약</div>
+        <div class="sum-row">
+          <div class="sum-dot" style="background:#6aff6a"></div>
+          <div class="sum-label">사운드가 있는가?</div>
+          <div class="sum-val" id="s-sound">—</div>
+        </div>
+        <div class="sum-row">
+          <div class="sum-dot" style="background:#ffaa55"></div>
+          <div class="sum-label">게임 SFX만 있는가?</div>
+          <div class="sum-val" id="s-sfxonly">—</div>
+        </div>
+        <div class="sum-row">
+          <div class="sum-dot" style="background:#7a9aff"></div>
+          <div class="sum-label">음악만 있는가?</div>
+          <div class="sum-val" id="s-musiconly">—</div>
+        </div>
+        <div class="sum-row">
+          <div class="sum-dot" style="background:#e87aff"></div>
+          <div class="sum-label">스트리머 음성이 있는가?</div>
+          <div class="sum-val" id="s-voice">—</div>
+        </div>
+      </div>
+
+      <!-- 검수 결과 입력 -->
+      <div class="summary-box" id="resultInputBox" style="margin-top:8px;">
+        <div class="section-label" style="margin-bottom:6px">🎮 검수 결과</div>
+        <div style="margin-bottom:6px;">
+          <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">게임명</div>
+          <input id="resultGameName" type="text" placeholder="예) ROHAN 2"
+            style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--fg);
+                   padding:5px 8px;border-radius:4px;font-size:12px;box-sizing:border-box;" />
+        </div>
+        <div style="margin-bottom:6px;">
+          <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">소리 있음</div>
+          <select id="resultHasSound"
+            style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--fg);
+                   padding:5px 8px;border-radius:4px;font-size:12px;">
+            <option value="">—</option>
+            <option value="Y">Y</option>
+            <option value="N">N</option>
+          </select>
+        </div>
+        <div style="margin-bottom:6px;">
+          <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">게임 사운드만</div>
+          <select id="resultSfxOnly"
+            style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--fg);
+                   padding:5px 8px;border-radius:4px;font-size:12px;">
+            <option value="">—</option>
+            <option value="Y">Y</option>
+            <option value="N">N</option>
+          </select>
+        </div>
+        <div style="margin-bottom:6px;">
+          <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">음악만</div>
+          <select id="resultMusicOnly"
+            style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--fg);
+                   padding:5px 8px;border-radius:4px;font-size:12px;">
+            <option value="">—</option>
+            <option value="Y">Y</option>
+            <option value="N">N</option>
+          </select>
+        </div>
+        <div style="margin-bottom:6px;">
+          <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">스트리머 음성</div>
+          <select id="resultHasVoice"
+            style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--fg);
+                   padding:5px 8px;border-radius:4px;font-size:12px;">
+            <option value="">—</option>
+            <option value="Y">Y</option>
+            <option value="N">N</option>
+          </select>
+        </div>
+      </div>
+
+      </div><!-- /resultInputBox -->
+    </div><!-- /audio-left -->
+
+    <!-- 우: 구간별 결과 테이블 (seek 버튼 포함) -->
+    <div class="audio-right">
+      <div class="result-table" id="resultTable" style="display:none">
+        <div class="rt-header"><span>구간</span><span>시간</span><span>판정</span><span>이동</span></div>
+        <div id="resultRows"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="status-bar">
+  <div><span class="sdot" id="sdot"></span><span id="stext">대기 중</span></div>
+  <div>YT Analyzer v18.0</div>
+</div>
+
+<script>
+// ═══════════════════════════════
+// PLAYER
+// ═══════════════════════════════
+let player = null, videoId = null, duration = 0;
+let embedMode = true, embedReady = false, embedTimeout = null;
+
+function extractVideoId(url) {
+  for (const p of [/[?&]v=([^&]+)/, /youtu\.be\/([^?]+)/, /embed\/([^?]+)/]) {
+    const m = url.match(p); if (m) return m[1];
+  }
+  return null;
+}
+
+function loadVideo() {
+  const url = document.getElementById('urlInput').value.trim();
+  videoId = extractVideoId(url);
+  if (!videoId) { setStatus('유효하지 않은 URL', ''); return; }
+  embedMode = true; embedReady = false;
+  resetAudioUI();
+  tryEmbedLoad();
+}
+
+function tryEmbedLoad() {
+  const wrap = document.getElementById('playerWrap');
+  document.getElementById('placeholder')?.remove();
+  wrap.querySelector('iframe')?.remove();
+
+  const iframe = document.createElement('iframe');
+  iframe.id = 'ytFrame';
+  iframe.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&autoplay=0&controls=1`;
+  iframe.allow = 'autoplay; encrypted-media'; iframe.allowFullscreen = true;
+  wrap.appendChild(iframe);
+
+  document.getElementById('infoId').textContent = videoId;
+  setStatus('embed 로드 중...', '');
+  log(`embed 시도: ${videoId}`);
+
+  embedTimeout = setTimeout(() => {
+    if (!embedReady) { log('<span class="warn">⚠ embed 차단 감지 → 폴백</span>'); fallbackToDirectPage(); }
+  }, 5000);
+
+  if (!window.YT) {
+    const t = document.createElement('script');
+    t.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(t);
+  } else { initPlayer(); }
+}
+
+window.onYouTubeIframeAPIReady = () => initPlayer();
+
+function initPlayer() {
+  if (!videoId) return;
+  player = new YT.Player('ytFrame', {
+    events: { onReady: onPlayerReady, onStateChange: onPlayerStateChange, onError: onPlayerError }
+  });
+}
+
+function onPlayerError(e) {
+  if ([100,101,150].includes(e.data)) {
+    clearTimeout(embedTimeout);
+    log(`<span class="warn">⚠ embed 오류(${e.data}) → 폴백</span>`);
+    fallbackToDirectPage();
+  }
+}
+
+function fallbackToDirectPage() {
+  embedMode = false; embedReady = false; player = null;
+  const wrap = document.getElementById('playerWrap');
+  wrap.querySelector('iframe')?.remove();
+
+  const iframe = document.createElement('iframe');
+  iframe.id = 'ytFrame';
+  iframe.src = `https://www.youtube.com/watch?v=${videoId}`;
+  iframe.allow = 'autoplay; encrypted-media'; iframe.allowFullscreen = true;
+  wrap.appendChild(iframe);
+
+  document.getElementById('infoId').textContent = videoId + ' (폴백)';
+  setStatus('폴백 모드', '');
+
+  iframe.onload = () => setTimeout(() => {
+    try {
+      const v = iframe.contentDocument?.querySelector('video');
+      if (v) onDurationKnown(v.duration || 0);
+    } catch { buildVisualSegments(300); setStatus('폴백 (수동 입력)', ''); }
+  }, 3000);
+}
+
+function onPlayerReady(e) {
+  clearTimeout(embedTimeout); embedReady = true;
+  onDurationKnown(player.getDuration());
+  setStatus('준비 완료 ✓', 'active');
+  log(`<span class="ok">✓ embed 성공!</span> 총 길이: <span class="hl">${formatTime(duration)}</span>`);
+}
+
+function onDurationKnown(dur) {
+  duration = dur;
+  document.getElementById('infoDuration').textContent = formatTime(duration);
+  buildVisualSegments(duration);
+  buildSamplingPlan(duration);
+  enableAudioBtn();
+}
+
+function onPlayerStateChange(e) {
+  const s = {'-1':'시작 전', 0:'종료', 1:'재생 중', 2:'일시정지', 3:'버퍼링', 5:'대기'};
+  setStatus(s[e.data] || '알 수 없음', e.data===1 ? 'active' : '');
+}
+
+function buildVisualSegments(dur) {
+  const grid = document.getElementById('segGridVisual'); grid.innerHTML = '';
+
+  // 10초 미만 → 분석 중지
+  if (dur < 10) {
+    document.getElementById('infoSegs').textContent = '분석불가';
+    document.getElementById('visualCount').textContent = '0';
+    document.getElementById('audioBtn').disabled = true;
+    log('<span class="warn">⚠ 영상이 10초 미만 — 분석 중지</span>');
+    return;
+  }
+
+  // 영상 길이별 구간 수
+  let count;
+  if      (dur < 20)   count = 1;
+  else if (dur < 30)   count = 2;
+  else if (dur < 40)   count = 3;
+  else if (dur < 50)   count = 4;
+  else if (dur < 60)   count = 5;
+  else if (dur < 300)  count = 6;
+  else if (dur < 1800) count = 7;
+  else if (dur < 3600) count = 8;
+  else                 count = 9;
+
+  document.getElementById('infoSegs').textContent = `${count}구간`;
+  document.getElementById('visualCount').textContent = count;
+
+  // 첫 번째는 항상 10초, 이후 10초~끝 사이를 균등 분할
+  const times = [10];
+  for (let i = 1; i < count; i++) {
+    const t = Math.round(10 + ((dur - 10) / (count - 1)) * i);
+    times.push(t);
+  }
+
+  times.forEach((t, idx) => {
+    const isLast = idx === times.length - 1;
+    const displayT = isLast ? Math.max(0, t - 3) : t;
+    const btn = document.createElement('button');
+    btn.className = 'seg-btn';
+    btn.dataset.time = displayT;
+    btn.dataset.type = 'visual';
+    btn.dataset.idx = idx;
+    btn.innerHTML = `<span style="font-size:9px;color:var(--muted);display:block">V${idx+1}</span>${formatTime(displayT)}`;
+    btn.onclick = () => { switchSegTab('visual'); seekTo(displayT, btn); };
+    grid.appendChild(btn);
+  });
+
+  window._visualSegments = times.map((t, idx) =>
+    idx === times.length - 1 ? Math.max(0, t - 3) : t
+  );
+}
+
+function switchSegTab(type) {
+  document.getElementById('tabVisual').classList.toggle('active', type === 'visual');
+  document.getElementById('tabAudio').classList.toggle('active',  type === 'audio');
+  document.getElementById('panelVisual').style.display = type === 'visual' ? 'block' : 'none';
+  document.getElementById('panelAudio').style.display  = type === 'audio'  ? 'block' : 'none';
+}
+
+function seekTo(t, btn) {
+  const type = btn?.dataset?.type;
+  const isAudio = type === 'audio';
+
+  if (embedMode && player) {
+    player.seekTo(t, true);
+    if (isAudio) player.playVideo();
+    else         player.pauseVideo();
+  } else {
+    try {
+      const v = document.getElementById('ytFrame')?.contentDocument?.querySelector('video');
+      if (v) {
+        v.currentTime = t;
+        if (isAudio) v.play();
+        else         v.pause();
+      } else log(`⚠ 수동 이동 필요: <span class="hl">${formatTime(t)}</span>`);
+    } catch { log(`⚠ cross-origin — 수동 이동 필요`); }
+  }
+
+  // 같은 타입 버튼만 active 처리
+  if (type) {
+    document.querySelectorAll(`.seg-btn[data-type="${type}"]`).forEach(b => b.classList.remove('active'));
+  } else {
+    document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+  }
+  if (btn) btn.classList.add('active');
+  log(`이동 → <span class="hl">${formatTime(t)}</span> (${t}s)${isAudio ? ' ▶ 재생' : ' ⏸ 일시정지'}`);
+}
+
+function seekCustom() {
+  const t = parseInt(document.getElementById('customTime').value);
+  if (!isNaN(t) && t >= 0) seekTo(t, null);
+}
+
+window.seekTo              = seekTo;
+window.switchSegTab        = switchSegTab;
+window.getPlayer           = () => player;
+window.getEmbedMode        = () => embedMode;
+window.getSamplingPlan     = () => plan;
+window.getAudioResults     = () => window._audioResults;
+window.getVisualSegments   = () => window._visualSegments;
+window.setResultInput      = (gameName, hasSound, sfxOnly, musicOnly, hasVoice) => {
+  if (gameName   !== undefined) document.getElementById('resultGameName').value  = gameName;
+  if (hasSound   !== undefined) document.getElementById('resultHasSound').value  = hasSound;
+  if (sfxOnly    !== undefined) document.getElementById('resultSfxOnly').value   = sfxOnly;
+  if (musicOnly  !== undefined) document.getElementById('resultMusicOnly').value = musicOnly;
+  if (hasVoice   !== undefined) document.getElementById('resultHasVoice').value  = hasVoice;
+};
+
+// ═══════════════════════════════
+// SAMPLING PLAN
+// ═══════════════════════════════
+let plan = null;
+
+function buildSamplingPlan(dur) {
+  let segments;
+  const grid = document.getElementById('segGridAudio'); grid.innerHTML = '';
+
+  if (dur < 10) return;
+
+  if (dur <= 60) {
+    // 60초 미만 → 전체 1구간 (최대 30초만 분석)
+    const analysisDur = Math.min(Math.floor(dur), 30);
+    segments = [{ label: 'FULL', start: 0, dur: analysisDur }];
+    plan = { budget: analysisDur, segments, total: analysisDur };
+    document.getElementById('infoBudget').textContent = `${analysisDur}s / 1구간 (전체)`;
+    document.getElementById('audioCount').textContent = 1;
+    log(`샘플링 플랜: <span class="hl">전체 분석</span> (${analysisDur}s)`);
+  } else {
+    // 60초 이상
+    const hours   = dur / 3600;
+    const budget  = Math.min(90, Math.max(60, Math.round(hours * 60)));
+    const FRONT   = 20, BACK = 20, MID_EACH = 5;
+    const midCount = Math.floor((budget - FRONT - BACK) / MID_EACH);
+    const frontStart = 10, frontEnd = 30;
+    const backStart  = Math.round(dur - 30);
+    const midRange   = backStart - frontEnd;
+
+    segments = [
+      { label: 'FRONT', start: frontStart, dur: FRONT },
+      ...Array.from({ length: midCount }, (_, i) => ({
+        label: `MID_${i+1}`,
+        start: Math.round(frontEnd + (midRange / (midCount + 1)) * (i + 1)),
+        dur: MID_EACH
+      })),
+      { label: 'BACK', start: backStart, dur: BACK }
+    ];
+
+    plan = { budget, segments, total: FRONT + BACK + midCount * MID_EACH };
+    document.getElementById('infoBudget').textContent = `${budget}s / ${segments.length}구간`;
+    document.getElementById('audioCount').textContent = segments.length;
+    log(`샘플링 플랜: 예산 <span class="hl">${budget}s</span> — FRONT + ${midCount}×MID + BACK`);
+  }
+
+  // 오디오 구간 버튼 생성
+  segments.forEach((seg, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'seg-btn';
+    btn.dataset.time = seg.start;
+    btn.dataset.type = 'audio';
+    btn.dataset.label = seg.label;
+    btn.innerHTML = `<span style="font-size:9px;color:var(--muted);display:block">${seg.label}</span>${formatTime(seg.start)}`;
+    btn.onclick = () => { switchSegTab('audio'); analyzeSegmentByClick(seg, btn); };
+    grid.appendChild(btn);
+  });
+}
+
+// ═══════════════════════════════
+// AUDIO ANALYSIS
+// ═══════════════════════════════
+let audioInitialized = false;
+let audioRunning = false;
+
+function resetAudioUI() {
+  audioInitialized = false;
+  audioRunning = false;
+  if (_tabStream) _tabStream.getTracks().forEach(t => t.stop());
+  if (_tabAudioCtx && _tabAudioCtx.state !== 'closed') _tabAudioCtx.close();
+  _tabAudioCtx = null; _tabAudioSource = null; _tabStream = null;
+  document.getElementById('progressWrap').style.display = 'none';
+  document.getElementById('summaryBox').style.display = 'none';
+  document.getElementById('resultTable').style.display = 'none';
+  document.getElementById('resultRows').innerHTML = '';
+  window._audioResults = [];
+  // 오디오 구간 버튼 active 초기화
+  document.querySelectorAll('.seg-btn[data-type="audio"]').forEach(b => {
+    b.classList.remove('active');
+    b.style.opacity = '';
+  });
+}
+
+async function analyzeSegmentByClick(seg, btn) {
+  if (audioRunning) return;
+
+  // 첫 클릭 시 탭 오디오 초기화
+  if (!audioInitialized) {
+    setStatus('탭 오디오 초기화 중...', 'running');
+    log(`<span class="hl">탭 오디오 공유 팝업이 열립니다</span> — "탭의 오디오 공유" 체크 후 확인`);
+    try {
+      await initTabAudio();
+      audioInitialized = true;
+      // 결과 테이블 표시
+      document.getElementById('resultTable').style.display = 'block';
+      document.getElementById('progressWrap').style.display = 'none';
+      window._audioResults = window._audioResults || [];
+    } catch(e) {
+      log(`<span class="warn">오디오 초기화 실패: ${e.message}</span>`);
+      setStatus('오디오 초기화 실패', '');
+      return;
+    }
+  }
+
+  audioRunning = true;
+  btn.style.opacity = '0.5';
+  setStatus(`분석 중: ${seg.label}`, 'running');
+  log(`<span class="hl">[${seg.label}]</span> 분석 시작 — ${formatTime(seg.start)} (${seg.dur}s)`);
+
+  try {
+    const r = await analyzeSegment(seg.label, seg.start, seg.dur);
+
+    // 같은 label 기존 행 있으면 교체, 없으면 추가
+    if (!window._audioResults) window._audioResults = [];
+    const idx = window._audioResults.findIndex(x => x.label === r.label);
+    if (idx >= 0) {
+      window._audioResults[idx] = r;
+      // DOM 행도 교체
+      const rows = document.getElementById('resultRows').children;
+      if (rows[idx]) rows[idx].outerHTML = buildRowHTML(r);
+    } else {
+      window._audioResults.push(r);
+      appendRow(r);
+    }
+
+    log(`[${r.label}@<span class="hl">${r.t}</span>] rms=${r.rms} vConc=${r.extra.voiceConcentration} sfxDom=${r.extra.sfxDominance} stt="${r.stt||'-'}" → ${r.types.join('+')||'?'}`);
+
+    // 전체 구간 완료 시 요약 렌더링
+    if (plan && window._audioResults.length === plan.segments.length) {
+      renderSummary(window._audioResults);
+      setStatus('분석 완료 ✓', 'active');
+      log(`<span class="ok">✓ 전체 오디오 분석 완료</span>`);
+    } else {
+      setStatus('준비 완료 ✓', 'active');
+    }
+  } catch(e) {
+    log(`<span class="warn">오류 [${seg.label}]: ${e.message}</span>`);
+    setStatus('오류 발생', '');
+  }
+
+  btn.style.opacity = '';
+  btn.classList.add('active');
+  audioRunning = false;
+}
+
+function buildRowHTML(r) {
+  const tags = (r.types.length ? r.types : ['other'])
+    .map(t => `<span class="tag ${t}">${TAG_LABELS[t]||t}</span>`).join('');
+  const sttText = r.stt ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;word-break:break-all">"${r.stt}"</div>` : '';
+  return `<div class="rt-row" style="flex-wrap:wrap;">
+    <span class="rt-label">${r.label}</span>
+    <span class="rt-time">${r.t}</span>
+    <div class="rt-tags">${tags}${sttText}</div>
+    <button class="seek-row-btn" onclick="seekTo(${r._startSec}, null)">▶ 이동</button>
+  </div>`;
+}
+
+// ── 탭 오디오 캡처 전역 상태 ──
+let _tabAudioCtx = null;
+let _tabAudioSource = null;
+let _tabStream = null;
+async function initTabAudio() {
+  // 기존 컨텍스트 정리
+  if (_tabAudioCtx && _tabAudioCtx.state !== 'closed') _tabAudioCtx.close();
+  if (_tabStream) _tabStream.getTracks().forEach(t => t.stop());
+  _tabAudioCtx = null; _tabAudioSource = null; _tabStream = null;
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: true,
+    audio: true,
+    preferCurrentTab: true,
+    selfBrowserSurface: 'include'
+  });
+  const audioTracks = stream.getAudioTracks();
+  if (audioTracks.length === 0) {
+    stream.getTracks().forEach(t => t.stop());
+    throw new Error('오디오 트랙 없음 — 팝업에서 "탭의 오디오 공유" 체크박스를 체크하세요.');
+  }
+  // 비디오 트랙은 불필요하므로 중지 (오디오 트랙은 유지)
+  stream.getVideoTracks().forEach(t => t.stop());
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AudioCtx({ sampleRate: 44100 });
+  await ctx.resume();
+  const source = ctx.createMediaStreamSource(stream);
+  _tabStream = stream;
+  _tabAudioCtx = ctx;
+  _tabAudioSource = source;
+  log(`<span class="ok">✓ 탭 오디오 캡처 성공 — 트랙: ${audioTracks.length}개, ${ctx.sampleRate}Hz</span>`);
+}
+async function analyzeSegment(label, startTime, durSec) {
+  if (!_tabAudioCtx || !_tabAudioSource) throw new Error('탭 오디오 미초기화');
+
+  // 해당 구간으로 이동 및 재생
+  if (embedMode && player) {
+    player.seekTo(startTime, true);
+    player.playVideo();
+  }
+
+  // Analyser 먼저 연결
+  const tAn = _tabAudioCtx.createAnalyser(); tAn.fftSize = 2048;
+  const fAn = _tabAudioCtx.createAnalyser(); fAn.fftSize = 2048;
+  _tabAudioSource.connect(tAn);
+  _tabAudioSource.connect(fAn);
+
+  // STT용 MediaStreamDestination 연결
+  const sttDest = _tabAudioCtx.createMediaStreamDestination();
+  _tabAudioSource.connect(sttDest);
+
+  // 재생 안정화 대기 (1초)
+  await sleep(1000);
+
+  // ── STT 실행 (SpeechRecognition) ──
+  const sttResult = await runSTT(sttDest.stream, 4000);
+
+  // Analyser 해제
+  _tabAudioSource.disconnect(tAn);
+  _tabAudioSource.disconnect(fAn);
+  _tabAudioSource.disconnect(sttDest);
+
+  // RMS
+  const td = new Uint8Array(tAn.fftSize);
+  tAn.getByteTimeDomainData(td);
+  const rms = Math.sqrt(td.reduce((s,v) => s + Math.pow(v-128,2), 0) / td.length);
+
+  // 주파수 대역
+  const fd = new Float32Array(fAn.frequencyBinCount);
+  fAn.getFloatFrequencyData(fd);
+  const bin = _tabAudioCtx.sampleRate / fAn.fftSize;
+  const avg = (lo, hi) => {
+    const sl = Array.from(fd.slice(Math.floor(lo/bin), Math.floor(hi/bin))).filter(v => v > -120);
+    return sl.length ? Math.round(sl.reduce((a,b)=>a+b,0)/sl.length) : -120;
+  };
+  const sub   = avg(20,   80);
+  const low   = avg(80,   300);
+  const mid   = avg(300,  3000);
+  const high  = avg(3000, 16000);
+  const voice = avg(85,   3000);
+
+  const energyLow  = avg(85,   1000);
+  const energyMid  = avg(1000, 3000);
+  const energyHigh = avg(3000, 8000);
+  const voiceConcentration = energyLow - energyHigh;
+  const sfxDominance = energyHigh - energyLow;
+
+  // 판단 로직
+  const hasSound = rms > 2.0;
+  const isMusic  = hasSound && sub>-95 && low>-90 && high>-98 && Math.abs(low-high)<30;
+
+  // 목소리 판정: STT 결과 우선, FFT는 보조
+  const sttDetected = sttResult.transcript.trim().length > 1;
+  const hasVoice = hasSound && (
+    sttDetected ||
+    (voice > -92 && (voice - sub) > -10 && voiceConcentration > 5 && sfxDominance < 10)
+  );
+
+  const isGameSFX = hasSound && high > -100 && (high - sub) > -15 && !isMusic && !hasVoice;
+
+  const types = [];
+  if (!hasSound)                                       types.push('silent');
+  if (isMusic)                                         types.push('music');
+  if (hasVoice)                                        types.push('voice');
+  if (isGameSFX)                                       types.push('sfx');
+  if (hasSound && !isMusic && !hasVoice && !isGameSFX) types.push('other');
+
+  return {
+    label, rms: Math.round(rms*10)/10,
+    t: `${Math.floor(startTime/60)}:${String(Math.floor(startTime%60)).padStart(2,'0')}`,
+    _startSec: startTime,
+    bands: { sub, low, mid, high, voice },
+    extra: { energyLow, energyMid, energyHigh, voiceConcentration, sfxDominance },
+    stt: sttResult.transcript || '',
+    sttLang: sttResult.lang || '',
+    hasSound, isMusic, hasVoice, isGameSFX, types
+  };
+}
+
+// ── STT: SpeechRecognition에 MediaStream 직접 연결 ──
+function runSTT(stream, timeoutMs = 4000) {
+  return new Promise(resolve => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { resolve({ transcript: '', lang: '', error: 'unsupported' }); return; }
+
+    // 기존 마이크 대신 탭 오디오 스트림을 SpeechRecognition에 연결하는
+    // 표준 방법은 없으므로, AudioContext를 통해 우회
+    // Chrome의 SpeechRecognition은 내부적으로 마이크만 지원하기 때문에
+    // MediaStream을 직접 주입하는 대신, 짧은 시간 동안 인식을 시도
+    const recog = new SR();
+    recog.continuous = false;
+    recog.interimResults = false;
+    recog.maxAlternatives = 1;
+    // 언어 자동 감지 (빈 문자열 = 브라우저 기본)
+    recog.lang = '';
+
+    let done = false;
+    const finish = (transcript, lang) => {
+      if (done) return;
+      done = true;
+      recog.abort();
+      resolve({ transcript, lang });
+    };
+
+    recog.onresult = (e) => {
+      const text = Array.from(e.results).map(r => r[0].transcript).join(' ');
+      finish(text, recog.lang);
+    };
+    recog.onerror = (e) => finish('', '');
+    recog.onend = () => finish('', '');
+
+    // 타임아웃
+    setTimeout(() => finish('', ''), timeoutMs);
+
+    try { recog.start(); } catch(e) { finish('', ''); }
+  });
+}
+
+// ── UI helpers ──
+const TAG_LABELS = { silent:'무음', music:'음악', voice:'음성', sfx:'게임SFX', other:'기타소리' };
+
+function appendRow(r) {
+  const div = document.createElement('div');
+  div.innerHTML = buildRowHTML(r);
+  document.getElementById('resultRows').appendChild(div.firstElementChild);
+  document.getElementById('resultTable').scrollTop = 9999;
+}
+
+function renderSummary(results) {
+  const anySound    = results.some(r => r.hasSound);
+  const soundCount  = results.filter(r => r.hasSound).length;
+  const anyMusic    = results.some(r => r.isMusic);
+  const anyVoice    = results.some(r => r.hasVoice);
+  const anySFX      = results.some(r => r.isGameSFX);
+  const sfxOnly     = anySound && anySFX   && !anyMusic && !anyVoice;
+  const musicOnly   = anySound && anyMusic && !anyVoice && !anySFX;
+
+  const set = (id, text, cls) => {
+    const el = document.getElementById(id);
+    el.textContent = text; el.className = `sum-val ${cls}`;
+  };
+
+  set('s-sound',    anySound   ? `✓ 있음 (${soundCount}/${results.length}구간)` : '✗ 없음',
+                    anySound   ? 'yes' : 'no');
+  set('s-sfxonly',  sfxOnly    ? '✓ SFX만'    : anySFX    ? '~ SFX 포함' : '✗ 없음',
+                    sfxOnly    ? 'yes'          : anySFX    ? 'partial'    : 'no');
+  set('s-musiconly',musicOnly  ? '✓ 음악만'   : anyMusic  ? '~ 음악 포함' : '✗ 없음',
+                    musicOnly  ? 'yes'          : anyMusic  ? 'partial'    : 'no');
+  set('s-voice',    anyVoice   ? '✓ 감지됨'   : '✗ 없음',
+                    anyVoice   ? 'yes'          : 'no');
+
+  document.getElementById('summaryBox').style.display = 'flex';
+}
+
+function setProgress(done, total, label) {
+  document.getElementById('progFill').style.width = total ? (done/total*100)+'%' : '0%';
+  document.getElementById('progLabel').textContent = label;
+  document.getElementById('progCount').textContent = `${done} / ${total}`;
+}
+
+// ── Shared utils ──
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function formatTime(s) {
+  s = Math.round(s);
+  return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+}
+function setStatus(text, mode) {
+  document.getElementById('stext').textContent = text;
+  document.getElementById('sdot').className =
+    'sdot' + (mode==='active' ? ' active' : mode==='running' ? ' running' : '');
+}
+function log(msg) {
+  const box = document.getElementById('logBox');
+  const div = document.createElement('div'); div.className = 'le';
+  const t = new Date().toLocaleTimeString('ko', {hour12:false});
+  div.innerHTML = `[${t}] ${msg}`;
+  if (box.firstChild?.style?.color) box.innerHTML = '';
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+// ── Keyboard ──
+document.getElementById('urlInput').addEventListener('keydown', e => { if(e.key==='Enter') loadVideo(); });
+document.getElementById('customTime').addEventListener('keydown', e => { if(e.key==='Enter') seekCustom(); });
+
+</script>
+</body>
+</html>
